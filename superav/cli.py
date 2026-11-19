@@ -1,6 +1,7 @@
 """Linha de comando do Super Antivírus.
 
-    python -m superav escanear <arquivo-ou-pasta> [--motores hash,yara] [--so-ameacas]
+    python -m superav escanear <arquivo-ou-pasta> [--motores hash,yara] [--so-ameacas] [--quarentena]
+    python -m superav quarentena listar | isolar <arquivo> | restaurar <id> | apagar <id> --sim
     python -m superav motores
     python -m superav hash <arquivo>
     python -m superav cabecalho <arquivo> [--bytes 64]
@@ -23,6 +24,7 @@ import sys
 from pathlib import Path
 
 from superav import __version__
+from superav.core import quarentena
 from superav.core.motor import Arquivo, Veredito
 from superav.core.registro import carregar_motores
 from superav.core.relatorio import imprimir_arquivo, imprimir_resumo
@@ -32,16 +34,70 @@ from superav.motores.entropia import ALTA, TAMANHO_BLOCO, medir
 from superav.motores.tipo import extensoes, identificar
 
 
+def _isolar_do_scan(relatorio):
+    """Manda para a quarentena um arquivo que o scan julgou malicioso."""
+    motivos = [f"{m.id}: {r.detalhe}" for m, r in relatorio.resultados if r.veredito == Veredito.MALICIOSO]
+    try:
+        item = quarentena.isolar(relatorio.caminho, motivo="; ".join(motivos))
+    except (quarentena.ErroQuarentena, OSError) as erro:
+        print(f"   ⚠️  não consegui isolar: {erro}")
+        return None
+    print(f"   🔒 isolado na quarentena (id {item.id})")
+    return item
+
+
+def _cmd_quarentena(args: argparse.Namespace) -> int:
+    acao = args.acao
+    if acao == "listar":
+        itens = quarentena.listar()
+        print(f"🔒 Quarentena em {quarentena.pasta_quarentena()}\n")
+        if not itens:
+            print("  vazia ✅")
+        for item in itens:
+            print(f"  [{item.id}]  {item.data}  {item.tamanho:,} bytes")
+            print(f"      de:     {item.caminho_original}")
+            print(f"      motivo: {item.motivo}")
+        return 0
+
+    if acao == "isolar":
+        item = quarentena.isolar(Path(args.alvo), motivo=args.motivo)
+        print(f"🔒 {item.caminho_original}\n   isolado com id {item.id} (sha256 {item.sha256[:16]}…)")
+        return 0
+
+    if acao == "restaurar":
+        destino = quarentena.restaurar(args.alvo, Path(args.destino) if args.destino else None, args.forcar)
+        print(f"↩️  restaurado em {destino}")
+        return 0
+
+    # apagar
+    item = quarentena.buscar(args.alvo)
+    if not args.sim:
+        print(f"⚠️  isto apaga DE VEZ o item {item.id} ({item.caminho_original}).\n"
+              f"   Não tem como desfazer. Para confirmar, repita com --sim")
+        return 1
+    quarentena.apagar(args.alvo)
+    print(f"🗑️  item {item.id} apagado definitivamente")
+    return 0
+
+
 def _cmd_escanear(args: argparse.Namespace) -> int:
     ids = [i.strip() for i in args.motores.split(",")] if args.motores else None
     motores = carregar_motores(ids)
 
     relatorios = []
+    isolados = []
     for relatorio in escanear(Path(args.alvo), motores):
         relatorios.append(relatorio)
         if not args.so_ameacas or relatorio.veredito_final >= Veredito.SUSPEITO:
             imprimir_arquivo(relatorio)
+        # Só age sozinho quando a certeza é alta (🚨). Suspeitos ficam para o usuário decidir.
+        if args.quarentena and relatorio.veredito_final == Veredito.MALICIOSO:
+            isolados.append(_isolar_do_scan(relatorio))
     imprimir_resumo(relatorios)
+    if args.quarentena:
+        ok = [i for i in isolados if i]
+        print(f"  🔒 Enviados para a quarentena: {len(ok)}"
+              + ("  (veja com: python -m superav quarentena listar)" if ok else ""))
 
     pior = max((r.veredito_final for r in relatorios), default=Veredito.LIMPO)
     if pior == Veredito.MALICIOSO:
@@ -297,7 +353,24 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("alvo", help="arquivo ou pasta para escanear")
     p_scan.add_argument("--motores", help="só estes motores, separados por vírgula (ex: hash,yara)")
     p_scan.add_argument("--so-ameacas", action="store_true", help="mostra só os arquivos suspeitos/maliciosos")
+    p_scan.add_argument("--quarentena", action="store_true",
+                        help="manda para a quarentena os arquivos MALICIOSOS (🚨) encontrados")
     p_scan.set_defaults(func=_cmd_escanear)
+
+    p_q = sub.add_parser("quarentena", help="lista, isola, restaura ou apaga itens da quarentena")
+    sub_q = p_q.add_subparsers(dest="acao", required=True)
+    sub_q.add_parser("listar", help="mostra o que está na quarentena")
+    q_iso = sub_q.add_parser("isolar", help="manda um arquivo para a quarentena")
+    q_iso.add_argument("alvo", metavar="arquivo")
+    q_iso.add_argument("--motivo", default="isolado manualmente")
+    q_res = sub_q.add_parser("restaurar", help="devolve um item ao lugar de origem")
+    q_res.add_argument("alvo", metavar="id")
+    q_res.add_argument("--destino", help="restaura em outro lugar")
+    q_res.add_argument("--forcar", action="store_true", help="sobrescreve se já existir arquivo no destino")
+    q_apa = sub_q.add_parser("apagar", help="apaga um item DE VEZ (pede --sim)")
+    q_apa.add_argument("alvo", metavar="id")
+    q_apa.add_argument("--sim", action="store_true", help="confirma que quer apagar para sempre")
+    p_q.set_defaults(func=_cmd_quarentena)
 
     p_mot = sub.add_parser("motores", help="lista os motores e o status de cada um")
     p_mot.set_defaults(func=_cmd_motores)
@@ -341,6 +414,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ValueError, OSError) as erro:
+    except (ValueError, OSError, quarentena.ErroQuarentena) as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 3

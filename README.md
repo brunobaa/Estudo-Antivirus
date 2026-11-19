@@ -36,6 +36,8 @@ python -m superav fuzzy a.txt b.txt             # semelhança (ssdeep) entre doi
 python -m superav script arquivo.ps1            # indícios de um script, com os pontos
 python -m superav adicionar-assinatura arquivo.exe --nome Nome.Da.Ameaca
 python -m superav escanear C:\Users\voce\Downloads --so-ameacas
+python -m superav escanear pasta --quarentena   # isola os maliciosos (🚨)
+python -m superav quarentena listar             # ver, restaurar ou apagar isolados
 
 # 4. testes
 python -m unittest discover tests
