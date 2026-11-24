@@ -12,3 +12,5 @@ pefile==2024.8.26
 yara-python==4.5.4
 # Aula 6: hash por semelhança (ssdeep em Python puro)
 ppdeep==20260221
+# Aula 9: proteção em tempo real (eventos do sistema de arquivos)
+watchdog==7.1.1

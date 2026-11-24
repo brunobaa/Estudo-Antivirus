@@ -2,6 +2,7 @@
 
     python -m superav escanear <arquivo-ou-pasta> [--motores hash,yara] [--so-ameacas] [--quarentena]
     python -m superav quarentena listar | isolar <arquivo> | restaurar <id> | apagar <id> --sim
+    python -m superav vigiar <pasta> [--quarentena] [--duracao 60]
     python -m superav motores
     python -m superav hash <arquivo>
     python -m superav cabecalho <arquivo> [--bytes 64]
@@ -77,6 +78,42 @@ def _cmd_quarentena(args: argparse.Namespace) -> int:
         return 1
     quarentena.apagar(args.alvo)
     print(f"🗑️  item {item.id} apagado definitivamente")
+    return 0
+
+
+def _cmd_vigiar(args: argparse.Namespace) -> int:
+    """Proteção em tempo real: analisa cada arquivo novo da pasta."""
+    from datetime import datetime
+
+    from superav.core.relatorio import FINAL
+    from superav.core.tempo_real import Vigia, vigiar
+
+    ids = [i.strip() for i in args.motores.split(",")] if args.motores else None
+    motores = carregar_motores(ids)
+
+    def ao_analisar(relatorio, item):
+        hora = datetime.now().strftime("%H:%M:%S")
+        if args.detalhes:
+            imprimir_arquivo(relatorio)
+        else:
+            print(f"[{hora}] {FINAL[relatorio.veredito_final]:<18} {relatorio.caminho}")
+            for motor, resultado in relatorio.resultados:
+                if resultado.veredito >= Veredito.SUSPEITO:
+                    print(f"           └─ {motor.nome}: {resultado.detalhe}")
+        if item:
+            print(f"           🔒 isolado na quarentena (id {item.id})")
+        sys.stdout.flush()
+
+    vigia = Vigia(motores, ao_analisar, usar_quarentena=args.quarentena, espera=args.espera)
+    modo = "🔒 com quarentena automática" if args.quarentena else "só avisando"
+    print(f"👁️  Vigiando {Path(args.pasta).resolve()} ({modo})")
+    print("   Arquivos novos ou alterados serão analisados. Ctrl+C para parar.\n")
+    sys.stdout.flush()
+    try:
+        vigiar(Path(args.pasta), vigia, duracao=args.duracao)
+    except KeyboardInterrupt:
+        pass
+    print("\n👁️  Vigia encerrado.")
     return 0
 
 
@@ -356,6 +393,16 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("--quarentena", action="store_true",
                         help="manda para a quarentena os arquivos MALICIOSOS (🚨) encontrados")
     p_scan.set_defaults(func=_cmd_escanear)
+
+    p_vig = sub.add_parser("vigiar", help="proteção em tempo real: analisa cada arquivo novo da pasta")
+    p_vig.add_argument("pasta")
+    p_vig.add_argument("--quarentena", action="store_true", help="isola sozinho os arquivos MALICIOSOS (🚨)")
+    p_vig.add_argument("--motores", help="só estes motores, separados por vírgula")
+    p_vig.add_argument("--espera", type=float, default=1.0,
+                       help="segundos sem mudanças antes de analisar (padrão 1.0)")
+    p_vig.add_argument("--duracao", type=float, help="para sozinho depois de N segundos")
+    p_vig.add_argument("--detalhes", action="store_true", help="mostra o relatório completo de cada arquivo")
+    p_vig.set_defaults(func=_cmd_vigiar)
 
     p_q = sub.add_parser("quarentena", help="lista, isola, restaura ou apaga itens da quarentena")
     sub_q = p_q.add_subparsers(dest="acao", required=True)
