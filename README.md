@@ -39,6 +39,8 @@ python -m superav escanear C:\Users\voce\Downloads --so-ameacas
 python -m superav escanear pasta --quarentena   # isola os maliciosos (🚨)
 python -m superav quarentena listar             # ver, restaurar ou apagar isolados
 python -m superav vigiar C:\Users\voce\Downloads # proteção em tempo real (Ctrl+C para parar)
+python -m superav historico                     # escaneamentos gravados no banco (SQLite)
+python -m superav sql "SELECT * FROM vereditos"  # sua consulta no histórico (só leitura)
 
 # 4. testes
 python -m unittest discover tests
@@ -54,6 +56,7 @@ super-antivirus/
 │   │   ├── registro.py  ← lista de chamada dos motores (@registrar)
 │   │   ├── scanner.py   ← passa cada arquivo por todos os motores
 │   │   └── relatorio.py ← imprime o resultado
+│   ├── sql/             ← esquema do banco e consultas prontas
 │   ├── motores/         ← um arquivo por motor; criou, já funciona
 │   └── cli.py           ← linha de comando
 ├── tests/               ← testes automáticos

@@ -39,6 +39,18 @@ Uma aula por dia. Cada aula ensina um conceito e adiciona uma peça nova ao prog
 | 11 | Reputação online | Motor `reputacao`: consulta de hash no VirusTotal | ⏳ |
 | 12 | Painel web | Interface com histórico e gráficos (`flask`) | ⏳ |
 
+## Trilha extra: Banco de dados e SQL
+
+Corre em paralelo às aulas e prepara os dados do painel web (Aula 12).
+
+| Aula | Tema | O que entra no programa | Status |
+|---:|---|---|:---:|
+| SQL 1 | Modelagem e gravação | Histórico em SQLite, comandos `historico` e `sql` | ✅ |
+| SQL 2 | Consultas de verdade | Subconsultas, CTE e funções de janela | ⏳ |
+| SQL 3 | Quarentena no banco | Ligar isolados às análises e migrar o esquema (v2) | ⏳ |
+| SQL 4 | Desempenho | Índices e `EXPLAIN QUERY PLAN` | ⏳ |
+| SQL 5 | PostgreSQL | Migrar o histórico e comparar os dois bancos | ⏳ |
+
 ## Módulo 3: Entendendo as ameaças (do lado do defensor)
 
 | Aula | Tema |

@@ -1,8 +1,10 @@
 """Linha de comando do Super Antivírus.
 
-    python -m superav escanear <arquivo-ou-pasta> [--motores hash,yara] [--so-ameacas] [--quarentena]
+    python -m superav escanear <arquivo-ou-pasta> [--motores hash,yara] [--so-ameacas] [--quarentena] [--sem-historico]
     python -m superav quarentena listar | isolar <arquivo> | restaurar <id> | apagar <id> --sim
-    python -m superav vigiar <pasta> [--quarentena] [--duracao 60]
+    python -m superav vigiar <pasta> [--quarentena] [--duracao 60] [--sem-historico]
+    python -m superav historico [ultimos | ver <n> | motores | reincidentes]
+    python -m superav sql "SELECT ..."
     python -m superav motores
     python -m superav hash <arquivo>
     python -m superav cabecalho <arquivo> [--bytes 64]
@@ -21,11 +23,13 @@ from __future__ import annotations
 
 import argparse
 import math
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from superav import __version__
-from superav.core import quarentena
+from superav.core import historico, quarentena
 from superav.core.motor import Arquivo, Veredito
 from superav.core.registro import carregar_motores
 from superav.core.relatorio import imprimir_arquivo, imprimir_resumo
@@ -33,6 +37,39 @@ from superav.core.scanner import escanear
 from superav.motores.hash import PASTA_ASSINATURAS, carregar_base
 from superav.motores.entropia import ALTA, TAMANHO_BLOCO, medir
 from superav.motores.tipo import extensoes, identificar
+
+
+class _Gravador:
+    """Grava no histórico sem nunca atrapalhar o antivírus: se o banco falhar,
+    avisa uma vez e o escaneamento continua normalmente."""
+
+    FALHAS = (sqlite3.Error, OSError, historico.ErroHistorico)
+
+    def __init__(self, ligado: bool, alvo: Path, origem: str, motores):
+        self.historico = None
+        # Alvo que não existe vai dar erro logo adiante: não vira uma linha no banco
+        if ligado and Path(alvo).exists():
+            self._tentar(lambda: setattr(self, "historico", historico.Historico(alvo, origem, motores)))
+
+    def _tentar(self, acao) -> None:
+        try:
+            acao()
+        except self.FALHAS as erro:
+            print(f"⚠️  histórico desligado: {erro}", file=sys.stderr)
+            self.fechar()
+
+    def gravar(self, relatorio) -> None:
+        if self.historico:
+            self._tentar(lambda: self.historico.gravar(relatorio))
+
+    def finalizar(self) -> None:
+        if self.historico:
+            self._tentar(self.historico.finalizar)
+
+    def fechar(self) -> None:
+        if self.historico:
+            self.historico.fechar()
+            self.historico = None
 
 
 def _isolar_do_scan(relatorio):
@@ -91,7 +128,12 @@ def _cmd_vigiar(args: argparse.Namespace) -> int:
     ids = [i.strip() for i in args.motores.split(",")] if args.motores else None
     motores = carregar_motores(ids)
 
+    if not Path(args.pasta).is_dir():
+        raise FileNotFoundError(f"não é uma pasta: {args.pasta}")
+    gravador = _Gravador(not args.sem_historico, Path(args.pasta), "tempo_real", motores)
+
     def ao_analisar(relatorio, item):
+        gravador.gravar(relatorio)
         hora = datetime.now().strftime("%H:%M:%S")
         if args.detalhes:
             imprimir_arquivo(relatorio)
@@ -104,7 +146,8 @@ def _cmd_vigiar(args: argparse.Namespace) -> int:
             print(f"           🔒 isolado na quarentena (id {item.id})")
         sys.stdout.flush()
 
-    vigia = Vigia(motores, ao_analisar, usar_quarentena=args.quarentena, espera=args.espera)
+    vigia = Vigia(motores, ao_analisar, usar_quarentena=args.quarentena, espera=args.espera,
+                  pastas_ignoradas=historico.arquivos_do_banco())
     modo = "🔒 com quarentena automática" if args.quarentena else "só avisando"
     print(f"👁️  Vigiando {Path(args.pasta).resolve()} ({modo})")
     print("   Arquivos novos ou alterados serão analisados. Ctrl+C para parar.\n")
@@ -112,7 +155,12 @@ def _cmd_vigiar(args: argparse.Namespace) -> int:
     try:
         vigiar(Path(args.pasta), vigia, duracao=args.duracao)
     except KeyboardInterrupt:
-        pass
+        pass  # Ctrl+C é o jeito normal de encerrar o vigia
+    except BaseException:
+        gravador.fechar()
+        raise
+    gravador.finalizar()
+    gravador.fechar()
     print("\n👁️  Vigia encerrado.")
     return 0
 
@@ -123,13 +171,19 @@ def _cmd_escanear(args: argparse.Namespace) -> int:
 
     relatorios = []
     isolados = []
-    for relatorio in escanear(Path(args.alvo), motores):
-        relatorios.append(relatorio)
-        if not args.so_ameacas or relatorio.veredito_final >= Veredito.SUSPEITO:
-            imprimir_arquivo(relatorio)
-        # Só age sozinho quando a certeza é alta (🚨). Suspeitos ficam para o usuário decidir.
-        if args.quarentena and relatorio.veredito_final == Veredito.MALICIOSO:
-            isolados.append(_isolar_do_scan(relatorio))
+    gravador = _Gravador(not args.sem_historico, Path(args.alvo), "manual", motores)
+    try:
+        for relatorio in escanear(Path(args.alvo), motores, com_hash=not args.sem_historico):
+            relatorios.append(relatorio)
+            gravador.gravar(relatorio)
+            if not args.so_ameacas or relatorio.veredito_final >= Veredito.SUSPEITO:
+                imprimir_arquivo(relatorio)
+            # Só age sozinho quando a certeza é alta (🚨). Suspeitos ficam para o usuário decidir.
+            if args.quarentena and relatorio.veredito_final == Veredito.MALICIOSO:
+                isolados.append(_isolar_do_scan(relatorio))
+        gravador.finalizar()  # com Ctrl+C não chega aqui: o escaneamento fica "incompleto"
+    finally:
+        gravador.fechar()
     imprimir_resumo(relatorios)
     if args.quarentena:
         ok = [i for i in isolados if i]
@@ -141,6 +195,48 @@ def _cmd_escanear(args: argparse.Namespace) -> int:
         return 2
     if pior == Veredito.SUSPEITO:
         return 1
+    return 0
+
+
+def _imprimir_tabela(cursor, limite: int | None = None) -> None:
+    if cursor.description is None:  # comando que não devolve linhas
+        return
+    cabecalho = [coluna[0] for coluna in cursor.description]
+    linhas = cursor.fetchall() if limite is None else cursor.fetchmany(limite + 1)
+    cortou = limite is not None and len(linhas) > limite
+    if cortou:
+        linhas = linhas[:limite]
+
+    def celula(valor) -> str:
+        texto = "NULL" if valor is None else " ".join(str(valor).split())
+        # Corta no MEIO: num caminho, o fim (nome do arquivo) é o que mais interessa
+        return texto if len(texto) <= 70 else texto[:24] + "…" + texto[-45:]
+
+    tabela = [[celula(v) for v in linha] for linha in linhas]
+    larguras = [max(len(linha[i]) for linha in [cabecalho, *tabela]) for i in range(len(cabecalho))]
+    for linha in [cabecalho, ["─" * n for n in larguras], *tabela]:
+        print("  " + "  ".join(v.ljust(n) for v, n in zip(linha, larguras)).rstrip())
+    sobra = f" (mostrando só {limite}; use --limite para ver mais)" if cortou else ""
+    print(f"\n  {len(tabela)} linha(s){sobra}")
+
+
+def _cmd_historico(args: argparse.Namespace) -> int:
+    if args.visao == "ver" and args.numero is None:
+        raise ValueError("diga qual escaneamento: python -m superav historico ver <n>")
+    parametros = {"limite": args.limite, "escaneamento": args.numero}
+    with closing(historico.conectar_leitura()) as con:
+        print(f"🗄️  Histórico em {historico.caminho_banco()}\n")
+        if args.visao == "ver" and not con.execute(
+                "SELECT 1 FROM escaneamentos WHERE id = ?", (args.numero,)).fetchone():
+            raise ValueError(f"não existe o escaneamento {args.numero}")
+        _imprimir_tabela(con.execute(historico.consulta(args.visao), parametros))
+    return 0
+
+
+def _cmd_sql(args: argparse.Namespace) -> int:
+    """Roda uma consulta sua no histórico. O banco é aberto só para leitura."""
+    with closing(historico.conectar_leitura()) as con:
+        _imprimir_tabela(con.execute(args.consulta), args.limite)
     return 0
 
 
@@ -392,6 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("--so-ameacas", action="store_true", help="mostra só os arquivos suspeitos/maliciosos")
     p_scan.add_argument("--quarentena", action="store_true",
                         help="manda para a quarentena os arquivos MALICIOSOS (🚨) encontrados")
+    p_scan.add_argument("--sem-historico", action="store_true", help="não grava este escaneamento no banco")
     p_scan.set_defaults(func=_cmd_escanear)
 
     p_vig = sub.add_parser("vigiar", help="proteção em tempo real: analisa cada arquivo novo da pasta")
@@ -402,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
                        help="segundos sem mudanças antes de analisar (padrão 1.0)")
     p_vig.add_argument("--duracao", type=float, help="para sozinho depois de N segundos")
     p_vig.add_argument("--detalhes", action="store_true", help="mostra o relatório completo de cada arquivo")
+    p_vig.add_argument("--sem-historico", action="store_true", help="não grava as análises no banco")
     p_vig.set_defaults(func=_cmd_vigiar)
 
     p_q = sub.add_parser("quarentena", help="lista, isola, restaura ou apaga itens da quarentena")
@@ -418,6 +516,18 @@ def main(argv: list[str] | None = None) -> int:
     q_apa.add_argument("alvo", metavar="id")
     q_apa.add_argument("--sim", action="store_true", help="confirma que quer apagar para sempre")
     p_q.set_defaults(func=_cmd_quarentena)
+
+    p_his = sub.add_parser("historico", help="mostra os escaneamentos gravados no banco de dados")
+    p_his.add_argument("visao", nargs="?", default="ultimos",
+                       choices=["ultimos", "ver", "motores", "reincidentes"])
+    p_his.add_argument("numero", nargs="?", type=int, help="número do escaneamento (só para: ver)")
+    p_his.add_argument("--limite", type=int, default=10, help="máximo de linhas (padrão 10)")
+    p_his.set_defaults(func=_cmd_historico)
+
+    p_sql = sub.add_parser("sql", help="roda uma consulta SQL sua no histórico (só leitura)")
+    p_sql.add_argument("consulta", help='ex: "SELECT * FROM escaneamentos"')
+    p_sql.add_argument("--limite", type=int, default=50, help="máximo de linhas mostradas (padrão 50)")
+    p_sql.set_defaults(func=_cmd_sql)
 
     p_mot = sub.add_parser("motores", help="lista os motores e o status de cada um")
     p_mot.set_defaults(func=_cmd_motores)
@@ -461,6 +571,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ValueError, OSError, quarentena.ErroQuarentena) as erro:
+    except (ValueError, OSError, sqlite3.Error, quarentena.ErroQuarentena, historico.ErroHistorico) as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 3

@@ -103,7 +103,7 @@ class Vigia:
         if self.vistos.get(caminho) == impressao:
             return None  # mesmo conteúdo já analisado (evento repetido)
 
-        relatorio = escanear_arquivo(caminho, self.motores)
+        relatorio = escanear_arquivo(caminho, self.motores, com_hash=True)
         self.vistos[caminho] = impressao
 
         item = None

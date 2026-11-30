@@ -18,6 +18,8 @@ from pathlib import Path
 from superav import cli
 from superav.core import quarentena as q
 
+os.environ.setdefault("SUPERAV_BANCO", ":memory:")  # não grava no histórico de verdade
+
 AMOSTRAS = Path(__file__).resolve().parent.parent / "amostras"
 
 

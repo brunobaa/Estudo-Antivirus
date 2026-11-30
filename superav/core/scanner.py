@@ -20,6 +20,8 @@ class RelatorioArquivo:
 
     caminho: Path
     resultados: list[tuple[Motor, Resultado]] = field(default_factory=list)
+    sha256: str | None = None   # só preenchidos quando pedido (usados no histórico)
+    tamanho: int | None = None
 
     @property
     def veredito_final(self) -> Veredito:
@@ -41,7 +43,7 @@ def listar_arquivos(alvo: Path) -> Iterator[Path]:
         raise FileNotFoundError(f"caminho não encontrado: {alvo}")
 
 
-def escanear_arquivo(caminho: Path, motores: list[Motor]) -> RelatorioArquivo:
+def escanear_arquivo(caminho: Path, motores: list[Motor], com_hash: bool = False) -> RelatorioArquivo:
     relatorio = RelatorioArquivo(caminho)
 
     try:
@@ -63,9 +65,15 @@ def escanear_arquivo(caminho: Path, motores: list[Motor]) -> RelatorioArquivo:
                 resultado = Resultado(Veredito.ERRO, f"{type(erro).__name__}: {erro}")
         relatorio.resultados.append((motor, resultado))
 
+    if com_hash:
+        try:
+            relatorio.sha256, relatorio.tamanho = arquivo.hash(), arquivo.tamanho
+        except OSError:
+            pass  # sumiu ou foi bloqueado no meio da análise
+
     return relatorio
 
 
-def escanear(alvo: Path, motores: list[Motor]) -> Iterator[RelatorioArquivo]:
+def escanear(alvo: Path, motores: list[Motor], com_hash: bool = False) -> Iterator[RelatorioArquivo]:
     for caminho in listar_arquivos(alvo):
-        yield escanear_arquivo(caminho, motores)
+        yield escanear_arquivo(caminho, motores, com_hash)
