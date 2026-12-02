@@ -4,6 +4,7 @@
     python -m superav quarentena listar | isolar <arquivo> | restaurar <id> | apagar <id> --sim
     python -m superav vigiar <pasta> [--quarentena] [--duracao 60] [--sem-historico]
     python -m superav rede [--todas] [--escanear-exes]
+    python -m superav reputacao <arquivo>
     python -m superav historico [ultimos | ver <n> | motores | reincidentes]
     python -m superav sql "SELECT ..."
     python -m superav motores
@@ -31,6 +32,7 @@ from pathlib import Path
 
 from superav import __version__
 from superav.core import historico, quarentena
+from superav.core.reputacao import ErroReputacao
 from superav.core.motor import Arquivo, Veredito
 from superav.core.registro import carregar_motores
 from superav.core.relatorio import imprimir_arquivo, imprimir_resumo
@@ -219,6 +221,46 @@ def _cmd_rede(args: argparse.Namespace) -> int:
         print("  ✅ nenhum processo com conexões suspeitas (use --todas para ver tudo)")
     pior = max((a[5] for a in avaliados), default=Veredito.LIMPO)
     return 2 if pior == Veredito.MALICIOSO else 1 if pior == Veredito.SUSPEITO else 0
+
+
+def _cmd_reputacao(args: argparse.Namespace) -> int:
+    """Consulta o hash de um arquivo no VirusTotal (Aula 11). Só o hash sai da máquina."""
+    from superav.core import reputacao as rep
+    from superav.core.relatorio import ROTULOS
+    from superav.motores.reputacao import classificar
+
+    arquivo = _abrir_arquivo(args.arquivo)
+    sha = arquivo.hash()
+    print(f"📄 {arquivo.caminho}  ({arquivo.tamanho:,} bytes)")
+    print(f"   sha256  {sha}\n")
+
+    chave = rep.chave_api()
+    if not chave:
+        print("  ⏳ sem chave do VirusTotal. Para configurar (uma vez só):")
+        print("     1. crie uma conta grátis em virustotal.com e copie a API key do seu perfil")
+        print(f"     2. salve a chave sozinha num arquivo: {rep.pasta_superav() / 'virustotal.chave'}")
+        print("        (ou defina a variável de ambiente SUPERAV_VT_CHAVE)")
+        return 3
+
+    cliente = rep.ClienteVT(chave)
+    do_cache = cliente.do_cache(sha) is not None
+    reputacao = cliente.consultar(sha)
+    origem = "cache local" if do_cache else "VirusTotal (consulta nova)"
+    resultado = classificar(reputacao)
+
+    print(f"  fonte: {origem}")
+    if reputacao.encontrado:
+        fracao = reputacao.maliciosos / reputacao.total if reputacao.total else 0
+        print(f"  acusam: {_barra(fracao * 8)} {reputacao.maliciosos}/{reputacao.total}")
+        if reputacao.suspeitos:
+            print(f"  suspeitos: {reputacao.suspeitos}")
+        if reputacao.rotulo:
+            print(f"  ameaça: {reputacao.rotulo}")
+        if reputacao.nome:
+            print(f"  nome mais comum lá: {reputacao.nome}")
+        print(f"  página: https://www.virustotal.com/gui/file/{sha}")
+    print(f"\n  Veredito: {ROTULOS[resultado.veredito]}  {resultado.detalhe}")
+    return 2 if resultado.veredito == Veredito.MALICIOSO else 1 if resultado.veredito == Veredito.SUSPEITO else 0
 
 
 def _cmd_escanear(args: argparse.Namespace) -> int:
@@ -565,6 +607,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="passa o executável de cada processo com conexão externa pelos motores")
     p_rede.set_defaults(func=_cmd_rede)
 
+    p_rep = sub.add_parser("reputacao", help="consulta o hash de um arquivo no VirusTotal (só o hash sai)")
+    p_rep.add_argument("arquivo")
+    p_rep.set_defaults(func=_cmd_reputacao)
+
     p_q = sub.add_parser("quarentena", help="lista, isola, restaura ou apaga itens da quarentena")
     sub_q = p_q.add_subparsers(dest="acao", required=True)
     sub_q.add_parser("listar", help="mostra o que está na quarentena")
@@ -634,6 +680,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ValueError, OSError, sqlite3.Error, quarentena.ErroQuarentena, historico.ErroHistorico) as erro:
+    except (ValueError, OSError, sqlite3.Error, quarentena.ErroQuarentena, historico.ErroHistorico, ErroReputacao) as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 3
