@@ -14,3 +14,5 @@ yara-python==4.5.4
 ppdeep==20260221
 # Aula 9: proteção em tempo real (eventos do sistema de arquivos)
 watchdog==7.1.1
+# Aula 10: conexões de rede por processo
+psutil==7.2.2

@@ -7,7 +7,7 @@ Uma aula por dia. Cada aula ensina um conceito e adiciona uma peça nova ao prog
  ┌──────────────────────────────┐     ┌──────────────────────────┐    ┌───────────────────────────┐
  │ 0 Arquitetura (base)    ✅   │     │  8 Quarentena       ✅   │    │ 13 Laboratório isolado (VM)│
  │ 1 Hash                  ✅   │     │  9 Tempo real       ✅   │    │ 14 Anatomia de um malware  │
- │ 2 Tipo real (magic)     ✅   │ ──► │ 10 Conexões de rede      │ ─► │ 15 Persistência e defesa   │
+ │ 2 Tipo real (magic)     ✅   │ ──► │ 10 Conexões de rede ✅   │ ─► │ 15 Persistência e defesa   │
  │ 3 Entropia              ✅   │     │ 11 Reputação online      │    │ 16 Análise de amostra real │
  │ 4 Estrutura PE (.exe)   ✅   │     │ 12 Painel web            │    └───────────────────────────┘
  │ 5 Regras YARA           ✅   │     └──────────────────────────┘
@@ -35,7 +35,7 @@ Uma aula por dia. Cada aula ensina um conceito e adiciona uma peça nova ao prog
 |---:|---|---|:---:|
 | 8 | Quarentena | Isolar, cifrar e restaurar arquivos | ✅ |
 | 9 | Proteção em tempo real | Vigiar pastas (`watchdog`) | ✅ |
-| 10 | Conexões de rede suspeitas | Processos falando com IPs ruins (`psutil`) | ⏳ |
+| 10 | Conexões de rede suspeitas | Processos falando com IPs ruins (`psutil`) | ✅ |
 | 11 | Reputação online | Motor `reputacao`: consulta de hash no VirusTotal | ⏳ |
 | 12 | Painel web | Interface com histórico e gráficos (`flask`) | ⏳ |
 

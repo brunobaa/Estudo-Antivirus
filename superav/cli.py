@@ -3,6 +3,7 @@
     python -m superav escanear <arquivo-ou-pasta> [--motores hash,yara] [--so-ameacas] [--quarentena] [--sem-historico]
     python -m superav quarentena listar | isolar <arquivo> | restaurar <id> | apagar <id> --sim
     python -m superav vigiar <pasta> [--quarentena] [--duracao 60] [--sem-historico]
+    python -m superav rede [--todas] [--escanear-exes]
     python -m superav historico [ultimos | ver <n> | motores | reincidentes]
     python -m superav sql "SELECT ..."
     python -m superav motores
@@ -163,6 +164,61 @@ def _cmd_vigiar(args: argparse.Namespace) -> int:
     gravador.fechar()
     print("\n👁️  Vigia encerrado.")
     return 0
+
+
+def _cmd_rede(args: argparse.Namespace) -> int:
+    """Lista as conexões de rede por processo e aponta as suspeitas (Aula 10)."""
+    from superav.core import rede
+    from superav.core.pontuacao import classificar
+    from superav.core.relatorio import FINAL
+    from superav.core.scanner import escanear_arquivo
+
+    conexoes = rede.coletar()
+    lista = rede.carregar_lista()
+    grupos = rede.agrupar_por_processo(conexoes)
+    motores = carregar_motores() if args.escanear_exes else []
+    exes_analisados: dict[str, Veredito] = {}
+
+    avaliados = []
+    for (pid, nome), lista_con in grupos.items():
+        pontuacao = rede.avaliar_processo(lista_con, lista)
+        exe = lista_con[0].exe
+        # Opcional: passa o executável do processo pelos 7 motores do Módulo 1
+        if motores and exe and pontuacao.resumo["externas"] and Path(exe).is_file():
+            if exe not in exes_analisados:
+                exes_analisados[exe] = escanear_arquivo(Path(exe), motores).veredito_final
+            if exes_analisados[exe] == Veredito.MALICIOSO:
+                pontuacao.marcar(6, "o executável deste processo foi acusado pelos motores de arquivo")
+            elif exes_analisados[exe] == Veredito.SUSPEITO:
+                pontuacao.marcar(2, "o executável deste processo é suspeito para os motores de arquivo")
+        avaliados.append((pid, nome, exe, lista_con, pontuacao, classificar(pontuacao).veredito))
+
+    externas = sum(1 for c in conexoes if rede.tipo_de_ip(c.remoto_ip) == "público")
+    print(f"🌐 {len(conexoes)} sockets de {len(grupos)} processos ({externas} conexões com IP público)")
+    print(f"   lista negra: {len(lista)} redes"
+          + (f" · executáveis analisados: {len(exes_analisados)}" if motores else "") + "\n")
+
+    avaliados.sort(key=lambda a: (-a[5], -a[4].pontos, a[1].lower()))
+    mostrados = 0
+    for pid, nome, exe, lista_con, pontuacao, veredito in avaliados:
+        if veredito < Veredito.SUSPEITO and not args.todas:
+            continue
+        mostrados += 1
+        print(f"  {FINAL[veredito]:<18} {nome} (PID {pid})  {exe}")
+        for sinal in pontuacao.sinais:
+            print(f"     └─ +{sinal.pontos} {sinal.texto}")
+        for c in lista_con[: args.limite]:
+            remoto = f"{c.remoto_ip}:{c.remoto_porta}" if c.remoto_ip else "-"
+            print(f"     {c.protocolo} {c.local_ip}:{c.local_porta} → {remoto} "
+                  f"[{rede.tipo_de_ip(c.remoto_ip or c.local_ip)}] {c.estado}")
+        if len(lista_con) > args.limite:
+            print(f"     ... e mais {len(lista_con) - args.limite} conexões")
+        print()
+
+    if not mostrados:
+        print("  ✅ nenhum processo com conexões suspeitas (use --todas para ver tudo)")
+    pior = max((a[5] for a in avaliados), default=Veredito.LIMPO)
+    return 2 if pior == Veredito.MALICIOSO else 1 if pior == Veredito.SUSPEITO else 0
 
 
 def _cmd_escanear(args: argparse.Namespace) -> int:
@@ -501,6 +557,13 @@ def main(argv: list[str] | None = None) -> int:
     p_vig.add_argument("--detalhes", action="store_true", help="mostra o relatório completo de cada arquivo")
     p_vig.add_argument("--sem-historico", action="store_true", help="não grava as análises no banco")
     p_vig.set_defaults(func=_cmd_vigiar)
+
+    p_rede = sub.add_parser("rede", help="conexões de rede por processo, apontando as suspeitas")
+    p_rede.add_argument("--todas", action="store_true", help="mostra todos os processos, não só os suspeitos")
+    p_rede.add_argument("--limite", type=int, default=5, help="conexões mostradas por processo (padrão 5)")
+    p_rede.add_argument("--escanear-exes", action="store_true",
+                        help="passa o executável de cada processo com conexão externa pelos motores")
+    p_rede.set_defaults(func=_cmd_rede)
 
     p_q = sub.add_parser("quarentena", help="lista, isola, restaura ou apaga itens da quarentena")
     sub_q = p_q.add_subparsers(dest="acao", required=True)

@@ -1,0 +1,18 @@
+# Lista negra de IPs do Super Antivírus (Aula 10)
+# ---------------------------------------------------------------------------
+# Formato: <IP ou rede CIDR>  <descrição>
+# Exemplos:  203.0.113.7  Servidor de comando conhecido
+#            198.51.100.0/24  Rede inteira de uma botnet
+#
+# Extensão .ips (e não .txt) para o motor de hash da Aula 1 não tentar ler.
+#
+# IMPORTANTE: os endereços abaixo são das faixas RESERVADAS PARA DOCUMENTAÇÃO
+# (RFC 5737 e RFC 3849). Eles nunca existem na internet de verdade, então servem
+# para testar sem acusar ninguém real. Listas reais (ex: Feodo Tracker, do
+# abuse.ch) mudam todo dia e precisam ser baixadas e atualizadas.
+# ---------------------------------------------------------------------------
+
+192.0.2.0/24      Teste.SuperAV.RedeExemplo1 (RFC 5737, TEST-NET-1)
+198.51.100.0/24   Teste.SuperAV.RedeExemplo2 (RFC 5737, TEST-NET-2)
+203.0.113.66      Teste.SuperAV.ServidorDeComando (RFC 5737, TEST-NET-3)
+2001:db8:bad::/48 Teste.SuperAV.RedeIPv6 (RFC 3849, documentação IPv6)
