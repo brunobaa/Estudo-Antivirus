@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Motores{% endblock %}
+{% block conteudo %}
+<h1>Motores</h1>
+<div class="cartao">
+  <table>
+    <tr><th>aula</th><th>motor</th><th>código</th><th>status</th></tr>
+    {% for m in motores %}
+      <tr>
+        <td>{{ m.aula }}</td><td>{{ m.nome }}</td><td><code>{{ m.id }}</code></td>
+        <td>{% if m.pronto %}<span class="limpo">✅ pronto</span>{% else %}<span class="pendente">⏳ pendente</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

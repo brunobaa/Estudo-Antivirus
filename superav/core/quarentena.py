@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -68,7 +69,15 @@ def embaralhar(dados: bytes, chave: bytes = CHAVE) -> bytes:
     return resultado.to_bytes(len(dados), "big")
 
 
+FORMATO_ID = re.compile("[0-9a-f]{8}")
+
+
 def _arquivos_do_item(id_: str) -> tuple[Path, Path]:
+    # O id vira parte de um CAMINHO de arquivo. Sem esta checagem, um id como
+    # "../../Documentos/x" sairia da pasta da quarentena (path traversal).
+    # Importa desde a Aula 12, quando o id passou a chegar pela web.
+    if not isinstance(id_, str) or not FORMATO_ID.fullmatch(id_):
+        raise ErroQuarentena(f"não existe item com id {id_!r} na quarentena")
     pasta = pasta_quarentena()
     return pasta / f"{id_}.quar", pasta / f"{id_}.json"
 

@@ -5,6 +5,7 @@
     python -m superav vigiar <pasta> [--quarentena] [--duracao 60] [--sem-historico]
     python -m superav rede [--todas] [--escanear-exes]
     python -m superav reputacao <arquivo>
+    python -m superav painel [--porta 8765]
     python -m superav historico [ultimos | ver <n> | motores | reincidentes]
     python -m superav sql "SELECT ..."
     python -m superav motores
@@ -261,6 +262,19 @@ def _cmd_reputacao(args: argparse.Namespace) -> int:
         print(f"  página: https://www.virustotal.com/gui/file/{sha}")
     print(f"\n  Veredito: {ROTULOS[resultado.veredito]}  {resultado.detalhe}")
     return 2 if resultado.veredito == Veredito.MALICIOSO else 1 if resultado.veredito == Veredito.SUSPEITO else 0
+
+
+def _cmd_painel(args: argparse.Namespace) -> int:
+    """Abre o painel web em http://127.0.0.1:<porta> (Aula 12)."""
+    from superav import painel
+
+    print(f"🖥️  Painel em http://127.0.0.1:{args.porta}  (só nesta máquina; Ctrl+C para parar)\n")
+    sys.stdout.flush()
+    try:
+        painel.rodar(args.porta)
+    except KeyboardInterrupt:
+        pass
+    return 0
 
 
 def _cmd_escanear(args: argparse.Namespace) -> int:
@@ -606,6 +620,10 @@ def main(argv: list[str] | None = None) -> int:
     p_rede.add_argument("--escanear-exes", action="store_true",
                         help="passa o executável de cada processo com conexão externa pelos motores")
     p_rede.set_defaults(func=_cmd_rede)
+
+    p_pai = sub.add_parser("painel", help="abre o painel web (histórico e quarentena) no navegador")
+    p_pai.add_argument("--porta", type=int, default=8765, help="porta local (padrão 8765)")
+    p_pai.set_defaults(func=_cmd_painel)
 
     p_rep = sub.add_parser("reputacao", help="consulta o hash de um arquivo no VirusTotal (só o hash sai)")
     p_rep.add_argument("arquivo")

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}Início{% endblock %}
+{% block conteudo %}
+<h1>Visão geral</h1>
+
+{% if sem_historico %}
+  <div class="cartao">
+    <h2>Ainda não há histórico</h2>
+    <p class="suave">Rode um escaneamento e volte aqui:</p>
+    <p><code>python -m superav escanear amostras</code></p>
+  </div>
+{% else %}
+  <div class="grade">
+    <div class="cartao"><div class="numero">{{ totais.escaneamentos }}</div><div class="rotulo">escaneamentos</div></div>
+    <div class="cartao"><div class="numero">{{ totais.analises }}</div><div class="rotulo">arquivos analisados</div></div>
+    <div class="cartao"><div class="numero">{{ totais.arquivos }}</div><div class="rotulo">conteúdos diferentes (sha256)</div></div>
+    <div class="cartao"><div class="numero">{{ em_quarentena }}</div><div class="rotulo">na quarentena</div></div>
+  </div>
+
+  <div class="cartao">
+    <h2>Vereditos de todas as análises</h2>
+    {% for v in por_veredito %}
+      <div class="linha-barra">
+        <span class="{{ CLASSES[v.id] }}">{{ ROTULOS[v.id] }}</span>
+        <div class="barra {{ CLASSES[v.id] }}" style="width: {{ (100 * v.total / maior) | round(1) }}%"></div>
+        <span>{{ v.total }}</span>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="cartao">
+    <h2>Últimos escaneamentos</h2>
+    <table>
+      <tr><th>#</th><th>início</th><th>origem</th><th>arquivos</th><th>🟡</th><th>🚨</th><th>alvo</th></tr>
+      {% for e in ultimos %}
+        <tr>
+          <td><a href="{{ url_for('escaneamento', numero=e.id) }}">{{ e.id }}</a></td>
+          <td>{{ e.inicio }}{% if e.situacao == 'incompleto' %} <span class="suave">(incompleto)</span>{% endif %}</td>
+          <td>{{ e.origem }}</td>
+          <td>{{ e.arquivos }}</td>
+          <td class="suspeito">{{ e.suspeitos }}</td>
+          <td class="malicioso">{{ e.maliciosos }}</td>
+          <td class="caminho">{{ e.alvo }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="cartao">
+    <h2>Placar dos motores</h2>
+    <table>
+      <tr><th>motor</th><th>análises</th><th>🟡</th><th>🚨</th><th>❌</th><th>% acusou</th></tr>
+      {% for m in placar %}
+        <tr><td>{{ m.motor }}</td><td>{{ m.analises }}</td><td>{{ m.suspeitos }}</td>
+            <td>{{ m.maliciosos }}</td><td>{{ m.erros }}</td><td>{{ m.pct_acusou }}%</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  {% if reincidentes %}
+  <div class="cartao">
+    <h2>Reincidentes (mesmo conteúdo acusado mais de uma vez)</h2>
+    <table>
+      <tr><th>sha256</th><th>vezes</th><th>lugares</th><th>primeira vez</th><th>última vez</th></tr>
+      {% for r in reincidentes %}
+        <tr><td class="caminho">{{ r.sha256 }}…</td><td>{{ r.vezes }}</td><td>{{ r.lugares }}</td>
+            <td>{{ r.primeira_vez }}</td><td>{{ r.ultima_vez }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

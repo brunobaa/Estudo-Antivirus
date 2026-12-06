@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Quarentena{% endblock %}
+{% block conteudo %}
+<h1>Quarentena</h1>
+<div class="cartao">
+  {% if not itens %}
+    <p>Vazia ✅</p>
+  {% else %}
+    <table>
+      <tr><th>id</th><th>data</th><th>tamanho</th><th>de onde veio</th><th>motivo</th><th></th></tr>
+      {% for item in itens %}
+        <tr>
+          <td>{{ item.id }}</td>
+          <td>{{ item.data }}</td>
+          <td>{{ "{:,}".format(item.tamanho) }} bytes</td>
+          <td class="caminho">{{ item.caminho_original }}</td>
+          <td>{{ item.motivo }}</td>
+          <td>
+            <form method="post" action="{{ url_for('restaurar', item_id=item.id) }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button type="submit">↩️ restaurar</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </table>
+    <p class="suave">Apagar de vez continua só pela linha de comando
+       (<code>python -m superav quarentena apagar &lt;id&gt; --sim</code>):
+       uma ação sem volta não fica a um clique de distância.</p>
+  {% endif %}
+</div>
+{% endblock %}

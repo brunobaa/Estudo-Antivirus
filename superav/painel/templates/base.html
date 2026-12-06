@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Painel{% endblock %} · Super Antivírus</title>
+  <style>
+    :root {
+      --fundo: #f6f7f9; --cartao: #ffffff; --texto: #1d2230; --suave: #5d6577; --borda: #e1e4ea;
+      --destaque: #2f5bea; --limpo: #1f8f4e; --suspeito: #b7791f; --malicioso: #c53030;
+      --erro: #7a5af8; --pendente: #8a93a6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fundo: #11141b; --cartao: #1a1f2a; --texto: #e7eaf0; --suave: #9aa3b5; --borda: #2a3140;
+        --destaque: #7c9cff; --limpo: #4ccf86; --suspeito: #f0b74d; --malicioso: #ff6b6b;
+        --erro: #a996ff; --pendente: #8a93a6;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fundo); color: var(--texto);
+           font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+    header { background: var(--cartao); border-bottom: 1px solid var(--borda); }
+    .faixa { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+    header .faixa { display: flex; gap: 20px; align-items: center; min-height: 56px; flex-wrap: wrap; }
+    header strong { font-size: 17px; margin-right: auto; }
+    nav a { color: var(--suave); text-decoration: none; margin-left: 16px; }
+    nav a:hover, nav a.ativo { color: var(--destaque); }
+    main { padding: 24px 0 48px; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    h2 { font-size: 16px; margin: 0 0 12px; }
+    .grade { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px;
+              padding: 16px; margin-bottom: 16px; overflow-x: auto; }
+    .numero { font-size: 28px; font-weight: 600; }
+    .rotulo { color: var(--suave); font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+    th { color: var(--suave); font-weight: 600; }
+    td.caminho { word-break: break-all; font-family: Consolas, monospace; font-size: 13px; }
+    .barra { height: 10px; border-radius: 5px; background: var(--destaque); min-width: 2px; }
+    .linha-barra { display: grid; grid-template-columns: 120px 1fr 48px; gap: 10px; align-items: center; margin: 6px 0; }
+    .limpo { color: var(--limpo); } .suspeito { color: var(--suspeito); } .malicioso { color: var(--malicioso); }
+    .erro { color: var(--erro); } .pendente { color: var(--pendente); }
+    .barra.limpo { background: var(--limpo); } .barra.suspeito { background: var(--suspeito); }
+    .barra.malicioso { background: var(--malicioso); } .barra.erro { background: var(--erro); }
+    .barra.pendente { background: var(--pendente); }
+    .aviso { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--borda); }
+    .aviso.ok { border-color: var(--limpo); } .aviso.erro { border-color: var(--malicioso); }
+    button { background: var(--destaque); color: #fff; border: 0; border-radius: 6px;
+             padding: 6px 12px; font: inherit; cursor: pointer; }
+    a { color: var(--destaque); }
+    .suave { color: var(--suave); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="faixa">
+      <strong>🛡️ Super Antivírus</strong>
+      <nav>
+        <a href="{{ url_for('inicio') }}">Início</a>
+        <a href="{{ url_for('ver_quarentena') }}">Quarentena</a>
+        <a href="{{ url_for('motores') }}">Motores</a>
+      </nav>
+    </div>
+  </header>
+  <main class="faixa">
+    {% for categoria, mensagem in get_flashed_messages(with_categories=true) %}
+      <div class="aviso {{ categoria }}">{{ mensagem }}</div>
+    {% endfor %}
+    {% block conteudo %}{% endblock %}
+  </main>
+</body>
+</html>

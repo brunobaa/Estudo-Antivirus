@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Escaneamento {{ e.id }}{% endblock %}
+{% block conteudo %}
+<h1>Escaneamento #{{ e.id }}</h1>
+<div class="cartao">
+  <p><span class="suave">alvo</span><br><span class="caminho">{{ e.alvo }}</span></p>
+  <p><span class="suave">origem</span> {{ e.origem }} ·
+     <span class="suave">início</span> {{ e.inicio }} ·
+     <span class="suave">fim</span> {{ e.fim or "incompleto" }}</p>
+</div>
+
+<div class="cartao">
+  <h2>Arquivos ({{ analises | length }})</h2>
+  <table>
+    <tr><th>veredito</th><th>arquivo</th><th>o que os motores acusaram</th></tr>
+    {% for a in analises %}
+      <tr>
+        <td class="{{ CLASSES[a.veredito] }}">{{ ROTULOS[a.veredito] }}</td>
+        <td class="caminho">{{ a.caminho }}</td>
+        <td>
+          {% for r in acusacoes.get(a.caminho, []) %}
+            <div><strong>{{ r.motor }}</strong>: {{ r.detalhe }}</div>
+          {% else %}
+            <span class="suave">nada</span>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+  </table>
+</div>
+<p><a href="{{ url_for('inicio') }}">← voltar</a></p>
+{% endblock %}
