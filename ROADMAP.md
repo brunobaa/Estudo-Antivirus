@@ -5,7 +5,7 @@ Uma aula por dia. Cada aula ensina um conceito e adiciona uma peça nova ao prog
 ```
  Módulo 1: Detecção em arquivos       Módulo 2: Proteção ativa        Módulo 3: Entendendo ameaças
  ┌──────────────────────────────┐     ┌──────────────────────────┐    ┌───────────────────────────┐
- │ 0 Arquitetura (base)    ✅   │     │  8 Quarentena       ✅   │    │ 13 Laboratório isolado (VM)│
+ │ 0 Arquitetura (base)    ✅   │     │  8 Quarentena       ✅   │    │ 13 Laboratório (VM)  ✅   │
  │ 1 Hash                  ✅   │     │  9 Tempo real       ✅   │    │ 14 Anatomia de um malware  │
  │ 2 Tipo real (magic)     ✅   │ ──► │ 10 Conexões de rede ✅   │ ─► │ 15 Persistência e defesa   │
  │ 3 Entropia              ✅   │     │ 11 Reputação online ✅   │    │ 16 Análise de amostra real │
@@ -55,7 +55,7 @@ Corre em paralelo às aulas e prepara os dados do painel web (Aula 12).
 
 | Aula | Tema |
 |---:|---|
-| 13 | Montando um laboratório isolado (máquina virtual, rede isolada, snapshots) |
+| 13 | Montando um laboratório isolado (máquina virtual, rede isolada, snapshots) ✅ |
 | 14 | Anatomia de um malware: tipos (vírus, worm, trojan, ransomware) e como agem |
 | 15 | Técnicas de persistência e evasão, e como o nosso antivírus as detecta |
 | 16 | Análise estática de uma amostra real dentro do laboratório |

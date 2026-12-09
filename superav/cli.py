@@ -6,6 +6,7 @@
     python -m superav rede [--todas] [--escanear-exes]
     python -m superav reputacao <arquivo>
     python -m superav painel [--porta 8765]
+    python -m superav laboratorio
     python -m superav historico [ultimos | ver <n> | motores | reincidentes]
     python -m superav sql "SELECT ..."
     python -m superav motores
@@ -262,6 +263,22 @@ def _cmd_reputacao(args: argparse.Namespace) -> int:
         print(f"  página: https://www.virustotal.com/gui/file/{sha}")
     print(f"\n  Veredito: {ROTULOS[resultado.veredito]}  {resultado.detalhe}")
     return 2 if resultado.veredito == Veredito.MALICIOSO else 1 if resultado.veredito == Veredito.SUSPEITO else 0
+
+
+def _cmd_laboratorio(args: argparse.Namespace) -> int:
+    """Checklist: este ambiente é um laboratório isolado? (Aula 13). Só lê, não muda nada."""
+    from superav.core import laboratorio as lab
+
+    print("🧪 Verificando se este ambiente é um laboratório isolado...\n")
+    itens = lab.avaliar(lab.coletar())
+    for item in itens:
+        print(f"  {item.estado}  {item.titulo:<42} {item.detalhe}")
+    print()
+    if lab.pronto(itens):
+        print("  ✅ Nenhum problema automático. Confira os itens 📝 antes de trazer uma amostra.")
+        return 0
+    print("  ❌ Este ambiente NÃO é um laboratório isolado. Não analise amostras reais aqui.")
+    return 1
 
 
 def _cmd_painel(args: argparse.Namespace) -> int:
@@ -620,6 +637,9 @@ def main(argv: list[str] | None = None) -> int:
     p_rede.add_argument("--escanear-exes", action="store_true",
                         help="passa o executável de cada processo com conexão externa pelos motores")
     p_rede.set_defaults(func=_cmd_rede)
+
+    p_lab = sub.add_parser("laboratorio", help="confere se este ambiente é um laboratório isolado")
+    p_lab.set_defaults(func=_cmd_laboratorio)
 
     p_pai = sub.add_parser("painel", help="abre o painel web (histórico e quarentena) no navegador")
     p_pai.add_argument("--porta", type=int, default=8765, help="porta local (padrão 8765)")

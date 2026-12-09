@@ -42,6 +42,7 @@ python -m superav vigiar C:\Users\voce\Downloads # proteção em tempo real (Ctr
 python -m superav rede                          # conexões de rede suspeitas, por processo
 python -m superav reputacao arquivo.exe         # consulta o hash no VirusTotal (precisa de chave)
 python -m superav painel                        # painel web em http://127.0.0.1:8765
+python -m superav laboratorio                   # este ambiente é um laboratório isolado?
 python -m superav historico                     # escaneamentos gravados no banco (SQLite)
 python -m superav sql "SELECT * FROM vereditos"  # sua consulta no histórico (só leitura)
 
